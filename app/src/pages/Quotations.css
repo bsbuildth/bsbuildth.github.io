@@ -291,3 +291,24 @@ body:has(.quotation-workspace){background:#090b0d}.quotation-workspace{color:#ea
 @media print{.quote-a4-form{border:0!important;box-shadow:none!important}.quote-a4-form input:not([type=checkbox]),.quote-a4-form textarea,.quote-a4-form select{border:0!important;border-bottom:1px solid #d5d5d5!important;padding:0!important;background:transparent!important;box-shadow:none!important}.quotation-workspace .route-dock-handle,.quotation-workspace .route-dock-menu{display:none!important}}
 /* Gentle editor cues: only editable fields, never printed */
 .quote-a4-form input:not([type=checkbox]),.quote-a4-form textarea,.quote-a4-form select{background:linear-gradient(90deg,rgba(92,210,181,.12),rgba(92,210,181,.035) 70%,transparent)!important;border-left:3px solid rgba(29,138,118,.48)!important}.quote-a4-form input:not([type=checkbox])::placeholder,.quote-a4-form textarea::placeholder{color:#78928a;opacity:1}.quote-a4-form input:not([type=checkbox]):focus,.quote-a4-form textarea:focus,.quote-a4-form select:focus{background:linear-gradient(90deg,rgba(71,205,169,.22),rgba(71,205,169,.07) 75%,transparent)!important;border-left-color:#07836a!important}@media print{.quote-a4-form input:not([type=checkbox]),.quote-a4-form textarea,.quote-a4-form select{background:transparent!important;border-left:0!important}}
+
+/* Night shift skin: the work area is dark, the A4 document remains paper white. */
+.quotation-workspace{max-width:1500px;margin:0 auto;padding:24px;color:#ecf3ef;background:#111713;border-radius:14px}
+.quotation-workspace h1,.quotation-workspace h2,.quotation-workspace h3{color:#ecf3ef}
+.quote-toolbar,.quote-controls,.quote-form-actions,.quote-sticky-controls,.quote-history-bar{color:#ecf3ef}
+.quote-layout{gap:18px}
+.quote-sidebar,.quote-history-list,.quote-history-cards{border:1px solid #2c3933;border-radius:12px;background:#19211c;color:#ecf3ef}
+.quote-sidebar button,.quote-history-list button,.quote-history-cards button{border-color:#35443b!important;border-radius:9px!important;background:#151c18!important;color:#dce8e1!important}
+.quote-sidebar .selected,.quote-history-list .selected{border-color:#4d9d72!important;background:#1c3328!important;color:#aee6c6!important}
+.quote-a4-stage{padding:14px;border:1px solid #2c3933;border-radius:12px;background:#19211c}
+.quote-a4-form,.quote-a4-preview,.quote-paper,.quotation-document{background:#fff!important;color:#18253c!important;border-radius:4px;box-shadow:0 12px 32px rgba(0,0,0,.28)}
+.quote-a4-form h1,.quote-a4-form h2,.quote-a4-form h3,.quote-paper h1,.quote-paper h2,.quote-paper h3{color:#233e89!important}
+.quotation-workspace input:not([type=checkbox]),.quotation-workspace textarea,.quotation-workspace select{border-color:#35443b;background:#111713;color:#ecf3ef}
+.quote-a4-form input:not([type=checkbox]),.quote-a4-form textarea,.quote-a4-form select{color:#18253c}
+.quotation-workspace button{border-color:#35443b;border-radius:8px;background:#19211c;color:#dce8e1}
+.quotation-workspace button.quote-save,.quotation-workspace .quote-save{border-color:#267a55;background:#267a55;color:#fff}
+.quote-live-summary,.quote-live-grand,.quote-message,.quote-history-modal>section{border-color:#2c3933;border-radius:10px;background:#19211c;color:#ecf3ef}
+.quote-edit-section,.quote-item,.quote-installment,.quote-history-reader{border-color:#2c3933;border-radius:10px;background:#151c18;color:#ecf3ef}
+.quote-danger{color:#ffb4ae!important}
+@media(max-width:760px){.quotation-workspace{padding:14px 10px}.quote-layout{grid-template-columns:1fr}.quote-sidebar{display:flex;overflow:auto;gap:6px}.quote-sidebar button{min-width:max-content!important}.quote-a4-stage{padding:8px}.quote-form-actions{position:static}}
+@media print{.quotation-workspace,.quote-a4-stage{background:transparent!important;border:0!important;box-shadow:none!important}.quote-a4-form,.quote-a4-preview,.quote-paper,.quotation-document{box-shadow:none!important}}
