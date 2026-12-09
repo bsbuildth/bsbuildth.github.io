@@ -367,3 +367,42 @@ body:has(.admin-dashboard) { background: var(--adm-bg); }
 .admin-revenue-summary{grid-template-columns:1fr;margin:0 0 1.25rem;padding:1.3rem;border:1px solid rgba(255,255,255,.13);border-radius:20px;background:linear-gradient(135deg,rgba(48,56,53,.72),rgba(18,22,21,.82));box-shadow:12px 12px 26px #121212,-8px -8px 20px #2a2a2a;backdrop-filter:blur(18px)}.admin-revenue-summary h3{color:#f0f4f1;font-size:1.2rem}.admin-revenue-summary p{color:#aebbb5}.admin-revenue-values{gap:.7rem}.admin-revenue-values>span{min-height:72px;padding:.8rem .9rem;border:1px solid rgba(255,255,255,.08);border-radius:13px;background:rgba(8,10,10,.37);box-shadow:inset 2px 2px 5px rgba(0,0,0,.32),inset -1px -1px 4px rgba(255,255,255,.04)}.admin-revenue-values>span:first-child{border-color:rgba(176,225,197,.22)}.admin-revenue-values small,.admin-revenue-values i{color:#a5b3ad}.admin-revenue-values b{color:#f2f6f3;font-size:1.28rem}.admin-revenue-values>span:first-child b{color:#b9f4d0}.admin-revenue-summary>button{justify-self:end;border:1px solid rgba(208,255,226,.35);border-radius:12px;background:linear-gradient(135deg,rgba(66,146,111,.92),rgba(18,69,55,.92));box-shadow:0 8px 20px rgba(0,0,0,.28),inset 0 1px rgba(255,255,255,.18)}.admin-revenue-summary>button:hover{background:linear-gradient(135deg,#58aa80,#1a6955)}.admin-project-finance{border:1px solid rgba(255,255,255,.12);border-radius:20px;background:linear-gradient(135deg,rgba(33,37,36,.95),rgba(18,20,20,.98));overflow:hidden}.admin-project-finance>header{padding:1.2rem 1.35rem;border-color:rgba(255,255,255,.09)}.admin-project-finance h3{color:#eef4f0}.admin-project-finance>header button{border:1px solid rgba(255,255,255,.17);border-radius:11px;background:rgba(255,255,255,.06);color:#dff7e8}.admin-project-finance-totals{border-color:rgba(255,255,255,.1)}.admin-project-finance-totals span{padding:1rem 1.35rem;border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.025)}.admin-project-finance-totals span:last-child{background:rgba(221,174,58,.11)}.admin-project-finance-totals small,.admin-project-finance-list small{color:#9facA6}.admin-project-finance-totals b{color:#ecf5ef}.admin-project-finance-list>button{border-color:rgba(255,255,255,.08);background:transparent;color:#e7f1eb}.admin-project-finance-list>button:hover{background:rgba(111,176,141,.10);box-shadow:inset 3px 0 #78cca0}.admin-project-finance-list .is-outstanding b{color:#f0c76e}.admin-project-finance-list .is-paid b{color:#9ee8b9}@media(max-width:520px){.admin-revenue-summary{padding:1rem}.admin-revenue-values>span{min-height:unset}.admin-revenue-summary>button{justify-self:stretch}}
 /* Prominent frosted-glass floating navigation */
 .admin-dock-backdrop{background:rgba(2,5,4,.52);backdrop-filter:blur(7px) saturate(.8)}.admin-dock-panel{border:1px solid rgba(202,255,225,.34);border-radius:26px;background:linear-gradient(145deg,rgba(36,92,78,.72),rgba(7,34,29,.83) 62%,rgba(17,65,55,.68));box-shadow:0 24px 64px rgba(0,0,0,.52),inset 1px 1px 0 rgba(255,255,255,.24),inset -1px -1px 0 rgba(176,255,210,.10);backdrop-filter:blur(28px) saturate(1.35);-webkit-backdrop-filter:blur(28px) saturate(1.35)}.admin-dock-panel::before{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(120deg,rgba(255,255,255,.15),transparent 28%,transparent 72%,rgba(153,255,204,.08));mix-blend-mode:screen}.admin-dock-panel>*{position:relative;z-index:1}.admin-dock-panel-head{padding:7px 7px 13px;color:#e1fff0}.admin-dock-panel-head button{background:rgba(255,255,255,.07);border-color:rgba(225,255,239,.35);box-shadow:inset 0 1px rgba(255,255,255,.15)}.admin-dock-row{min-height:53px;margin:5px 0;border-color:rgba(255,255,255,0);color:#f3fff7}.admin-dock-row i{background:rgba(0,0,0,.13);border-color:rgba(226,255,238,.27);box-shadow:inset 1px 1px 3px rgba(0,0,0,.26),0 1px rgba(255,255,255,.08)}.admin-dock-row:hover,.admin-dock-row.active{border-color:rgba(203,255,224,.55);background:linear-gradient(120deg,rgba(170,244,194,.28),rgba(255,255,255,.08));box-shadow:inset 1px 1px 0 rgba(255,255,255,.18),0 8px 18px rgba(0,0,0,.17);transform:translateX(5px)}.admin-dock-row.active i{background:rgba(136,243,176,.22);box-shadow:0 0 22px rgba(141,255,187,.42),inset 1px 1px rgba(255,255,255,.24)}.admin-dock-trigger{border-color:rgba(217,255,234,.45);background:radial-gradient(circle at 30% 25%,rgba(178,255,209,.35),transparent 33%),linear-gradient(145deg,rgba(49,137,111,.86),rgba(8,49,41,.92));box-shadow:10px 15px 34px rgba(0,0,0,.43),inset 1px 1px rgba(255,255,255,.26);backdrop-filter:blur(22px) saturate(1.4)}.admin-dock-trigger.is-open{background:radial-gradient(circle at 30% 25%,rgba(210,255,227,.36),transparent 33%),linear-gradient(145deg,rgba(62,154,124,.93),rgba(10,62,51,.95))}
+
+
+/* Admin navigation: keep the tools visible in the page flow. */
+.admin-dock-trigger,
+.admin-dock-backdrop,
+.admin-dock-panel-head,
+.admin-dock-more,
+.admin-more-backdrop,
+.admin-more-sheet section > header > button,
+.admin-more-sheet footer { display: none !important; }
+
+.admin-dock-panel {
+  position: static !important;
+  inset: auto !important;
+  z-index: auto !important;
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: .5rem;
+  width: 100%;
+  max-width: none;
+  margin: .5rem 0 1.25rem;
+  padding: .75rem;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  transform: none !important;
+  border: 1px solid var(--adm-border);
+  border-radius: 12px;
+  background: var(--adm-card);
+  box-shadow: var(--adm-shadow);
+}
+.admin-dock-row { flex: 0 1 auto; min-height: 42px; border-radius: 8px; }
+.admin-more-sheet { position: static !important; inset: auto !important; z-index: auto !important; display: block !important; opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; }
+.admin-more-sheet section { position: static !important; width: 100% !important; max-height: none !important; margin: 0 0 1.25rem !important; padding: 1rem !important; overflow: visible !important; transform: none !important; border: 1px solid var(--adm-border); border-radius: 12px; background: var(--adm-card); box-shadow: var(--adm-shadow); }
+.admin-more-sheet section > header { margin: 0 0 .75rem; padding: 0; border: 0; }
+.admin-more-grid { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .65rem; }
+.admin-more-grid button { min-height: 54px; justify-content: flex-start; border: 1px solid var(--adm-border); border-radius: 9px; background: #fff; }
+.admin-more-grid button.active { border-color: var(--adm-accent); background: var(--adm-accent-soft); color: var(--adm-accent); box-shadow: inset 0 0 0 1px var(--adm-accent); }
+@media (max-width: 640px) { .admin-dock-panel { gap: .4rem; } .admin-dock-row { flex: 1 1 calc(50% - .4rem); justify-content: flex-start; } .admin-more-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
