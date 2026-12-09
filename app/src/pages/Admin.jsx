@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase/config';
@@ -125,7 +125,7 @@ const Admin = ({ setIsAuthenticated }) => {
   const [editingRefId, setEditingRefId] = useState(null);
   const [activeTab, setActiveTab] = useState('overview');
   const [dockOpen, setDockOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(true);
   const [dockPosition, setDockPosition] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('bsbuild-dock-position'));
@@ -881,7 +881,6 @@ const Admin = ({ setIsAuthenticated }) => {
   ];
   const chooseTab = (key) => {
     setActiveTab(key);
-    setMoreOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const dockStyle = {
@@ -958,7 +957,7 @@ const Admin = ({ setIsAuthenticated }) => {
       </button>
       {dockOpen && <button className="admin-dock-backdrop" onClick={() => setDockOpen(false)} aria-label="ปิดเมนู" />}
       <nav className={`admin-dock-panel dock-${dockPosition.side} ${dockOpen ? 'is-open' : ''}`} style={dockPanelStyle} aria-label="เมนูจัดการระบบ">
-        <div className="admin-dock-panel-head"><span>BS BUILD</span><button onClick={() => setDockOpen(false)} aria-label="ปิดเมนู">×</button></div>
+        <div className="admin-dock-panel-head"><span>ทางลัดงานประจำ</span><button onClick={() => setDockOpen(false)} aria-label="ปิดเมนู">×</button></div>
         <button className={`admin-dock-row ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => chooseTab('overview')}><i>⌂</i><span>หน้าทำงาน</span></button>
         <button className="admin-dock-row" onClick={() => { navigate('/admin/quotations'); setDockOpen(false); }}><i>▤</i><span>ใบเสนอราคา</span></button>
         <button className="admin-dock-row" onClick={() => { navigate('/admin/receipts'); setDockOpen(false); }}><i>◫</i><span>ใบเสร็จรับเงิน</span></button>
@@ -968,7 +967,7 @@ const Admin = ({ setIsAuthenticated }) => {
         <button className={`admin-dock-row ${activeTab === 'inbox' ? 'active' : ''}`} onClick={() => chooseTab('inbox')}><i>✉</i><span>ข้อความลูกค้า</span></button>
         <button className="admin-dock-row admin-dock-more" onClick={() => { setMoreOpen(true); setDockOpen(false); }}><i>···</i><span>เพิ่มเติม</span><b>›</b></button>
       </nav>
-      {moreOpen && <div className="admin-more-sheet" role="dialog" aria-modal="true" aria-label="เมนูเพิ่มเติม"><button className="admin-more-backdrop" onClick={() => setMoreOpen(false)} aria-label="ปิดเมนูเพิ่มเติม"/><section><header><div><small>เมนูเพิ่มเติม</small><h2>จัดการเว็บไซต์และระบบ</h2></div><button onClick={() => setMoreOpen(false)} aria-label="ปิด">×</button></header><div className="admin-more-grid">{secondaryTabs.map(tab => <button key={tab.key} onClick={() => chooseTab(tab.key)}><i>{tab.icon}</i><span>{tab.label}</span></button>)}</div><footer><button onClick={() => navigate('/')}>← กลับหน้าเว็บ</button><button className="danger" onClick={handleLogout}>ออกจากระบบ</button></footer></section></div>}
+      {moreOpen && <div className="admin-more-sheet" role="dialog" aria-modal="true" aria-label="เมนูเพิ่มเติม"><button className="admin-more-backdrop" onClick={() => setMoreOpen(false)} aria-label="ปิดเมนูเพิ่มเติม"/><section><header><div><small>เมนูเพิ่มเติม</small><h2>จัดการเว็บไซต์และระบบ</h2></div><button onClick={() => setMoreOpen(false)} aria-label="ปิด">×</button></header><div className="admin-more-grid">{secondaryTabs.map(tab => <button key={tab.key} className={activeTab === tab.key ? 'active' : ''} onClick={() => chooseTab(tab.key)}><i>{tab.icon}</i><span>{tab.label}</span></button>)}</div><footer><button onClick={() => navigate('/')}>← กลับหน้าเว็บ</button><button className="danger" onClick={handleLogout}>ออกจากระบบ</button></footer></section></div>}
 
       <section className="admin-workspace" style={{ display: activeTab === 'overview' ? 'block' : 'none' }}>
         <div className="admin-workspace-hero">
