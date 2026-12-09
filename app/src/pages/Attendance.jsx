@@ -90,7 +90,7 @@ export default function AttendanceAdmin() {
     } finally { setLoading(false); }
   }, [day]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
   const dayByEmployeeId = useMemo(() => new Map(days.map(item => [item.employeeId, item])), [days]);
   const activeEmployees = employees.filter(item => item.active !== false);
