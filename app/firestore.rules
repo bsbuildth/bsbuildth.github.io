@@ -2,6 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function admin() { return request.auth != null && request.auth.token.admin == true; }
+    function attendancePortalEnabled(portalKey) {
+      return portalKey is string && portalKey.size() >= 40 && portalKey.size() <= 128
+        && exists(/databases/$(database)/documents/attendanceSettings/portal)
+        && get(/databases/$(database)/documents/attendanceSettings/portal).data.enabled == true
+        && get(/databases/$(database)/documents/attendanceSettings/portal).data.accessKey == portalKey;
+    }
     function visible() { return resource.data.is_visible in [true, 1]; }
     match /{col}/{id} {
       allow read: if col in ['projects','reviews','calculator_types','services','content','references','articles'] && (admin() || visible());
@@ -130,12 +136,30 @@ service cloud.firestore {
     match /attendanceEmployees/{id} {
       allow read, write: if admin();
     }
+    match /attendancePortals/{portalKey}/employees/{employeeId} {
+      allow get, list: if admin() || (attendancePortalEnabled(portalKey) && resource.data.active == true);
+      allow create, update, delete: if admin();
+    }
     match /attendanceDays/{id} {
       allow read, write: if admin();
     }
     match /attendanceScans/{id} {
-      allow read: if admin();
-      allow write: if false;
+      allow get: if admin() || attendancePortalEnabled(resource.data.accessKey);
+      allow list: if admin();
+      allow create: if request.resource.data.keys().hasOnly(['employeeId','employeeName','accessKey','location','scannedAt'])
+        && request.resource.data.employeeId is string && request.resource.data.employeeId.size() > 0 && request.resource.data.employeeId.size() <= 128
+        && request.resource.data.employeeName is string && request.resource.data.employeeName.size() > 0 && request.resource.data.employeeName.size() <= 80
+        && attendancePortalEnabled(request.resource.data.accessKey)
+        && request.resource.data.scannedAt == request.time
+        && request.resource.data.location is map
+        && request.resource.data.location.keys().hasOnly(['latitude','longitude','accuracy'])
+        && request.resource.data.location.latitude is number && request.resource.data.location.latitude >= -90 && request.resource.data.location.latitude <= 90
+        && request.resource.data.location.longitude is number && request.resource.data.location.longitude >= -180 && request.resource.data.location.longitude <= 180
+        && request.resource.data.location.accuracy is number && request.resource.data.location.accuracy >= 0 && request.resource.data.location.accuracy <= 10000
+        && exists(/databases/$(database)/documents/attendancePortals/$(request.resource.data.accessKey)/employees/$(request.resource.data.employeeId))
+        && get(/databases/$(database)/documents/attendancePortals/$(request.resource.data.accessKey)/employees/$(request.resource.data.employeeId)).data.active == true
+        && get(/databases/$(database)/documents/attendancePortals/$(request.resource.data.accessKey)/employees/$(request.resource.data.employeeId)).data.name == request.resource.data.employeeName;
+      allow update, delete: if false;
     }
   }
 }
