@@ -18,5 +18,9 @@ service firebase.storage {
       allow delete: if request.auth != null && request.auth.token.admin == true;
       allow update: if false;
     }
+    match /attendance-evidence/{date}/{employeeId}/{file} {
+      allow read: if request.auth != null && request.auth.token.admin == true;
+      allow write: if false;
+    }
   }
 }
