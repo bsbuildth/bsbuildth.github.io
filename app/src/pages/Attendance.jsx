@@ -87,7 +87,6 @@ export default function AttendanceAdmin() {
   }, [payrollFrom, payrollTo]);
 
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
-  useEffect(() => { if (section === 'payroll') void loadPayroll(); }, [section, loadPayroll]);
 
   const dayByEmployeeId = useMemo(() => new Map(days.map(item => [item.employeeId, item])), [days]);
   const activeEmployees = employees.filter(item => item.active !== false);
@@ -196,7 +195,7 @@ export default function AttendanceAdmin() {
       <button className={section === 'today' ? 'active' : ''} onClick={() => setSection('today')}>สรุปเวลา</button>
       <button className={section === 'employees' ? 'active' : ''} onClick={() => { setSection('employees'); setEditing(null); setEmployeeName(''); setDailyRate('0'); setOtRatePerHour('0'); }}>พนักงาน</button>
       <button className={section === 'link' ? 'active' : ''} onClick={() => setSection('link')}>ลิงก์พนักงาน</button>
-      <button className={section === 'payroll' ? 'active' : ''} onClick={() => setSection('payroll')}>ค่าแรงและ OT</button>
+      <button className={section === 'payroll' ? 'active' : ''} onClick={() => { setSection('payroll'); void loadPayroll(); }}>ค่าแรงและ OT</button>
     </nav>
 
     {section === 'today' && <>
