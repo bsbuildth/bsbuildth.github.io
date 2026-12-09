@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { auth } from '../firebase/config';
 import {
-  callAttendancePortal, createMissingAttendanceReview, getAttendancePortalSettings,
-  listAttendanceDays, listAttendanceEmployees, listAttendanceScans,
-  reviewAttendanceDay, saveAttendanceEmployee, saveAttendancePortalKey, summarizeAttendanceDays, todayBangkok,
+  approveAttendanceOvertime, callAttendancePortal, createMissingAttendanceReview, getAttendancePortalSettings,
+  listAttendanceDays, listAttendanceEmployees, listAttendancePayrollRange, listAttendanceScans,
+  reviewAttendanceDay, saveAttendanceEmployee, saveAttendancePortalKey, summarizeAttendanceDays,
+  summarizeAttendancePayroll, todayBangkok,
 } from '../firebase/attendance';
 import './Attendance.css';
 
@@ -31,7 +32,8 @@ function newPortalKey() {
 }
 
 function statusForDay(day) {
-  if (day.reviewedStatus) return { label: statusLabels[day.reviewedStatus] || day.reviewedStatus, className: statusClass(day.reviewedStatus), final: true };
+  if (day.reviewedStatus && day.reviewedStatus !== 'needs_more_info') return { label: statusLabels[day.reviewedStatus] || day.reviewedStatus, className: statusClass(day.reviewedStatus), final: true };
+  if (day.reviewedStatus === 'needs_more_info') return { label: 'ขอตรวจเพิ่ม · รอตรวจ', className: statusClass(day.reviewedStatus), final: false };
   const suggestion = day.suggestedStatus || (day.firstCheckInAt ? 'present' : 'pending');
   return { label: `${statusLabels[suggestion] || suggestion} · รอตรวจ`, className: statusClass(suggestion), final: false };
 }
@@ -49,7 +51,14 @@ export default function AttendanceAdmin() {
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(null);
   const [employeeName, setEmployeeName] = useState('');
+  const [dailyRate, setDailyRate] = useState('0');
+  const [otRatePerHour, setOtRatePerHour] = useState('0');
   const [evidence, setEvidence] = useState(null);
+  const [payrollFrom, setPayrollFrom] = useState(() => `${todayBangkok().slice(0, 8)}01`);
+  const [payrollTo, setPayrollTo] = useState(todayBangkok);
+  const [payrollRows, setPayrollRows] = useState([]);
+  const [payrollLoading, setPayrollLoading] = useState(false);
+  const [otHoursDraft, setOtHoursDraft] = useState({});
 
   const load = useCallback(async () => {
     try {
@@ -64,6 +73,18 @@ export default function AttendanceAdmin() {
       setError(cause.message || 'โหลดข้อมูลไม่สำเร็จ');
     } finally { setLoading(false); }
   }, [day]);
+
+  const loadPayroll = useCallback(async () => {
+    if (!payrollFrom || !payrollTo || payrollFrom > payrollTo) return;
+    setPayrollLoading(true);
+    try {
+      const [staff, records] = await Promise.all([
+        listAttendanceEmployees(), listAttendancePayrollRange(payrollFrom, payrollTo),
+      ]);
+      setPayrollRows(summarizeAttendancePayroll(staff.filter(item => item.active !== false), records.scans, records.reviews, payrollFrom, payrollTo));
+    } catch (cause) { setError(cause.message || 'โหลดสรุปค่าแรงไม่สำเร็จ'); }
+    finally { setPayrollLoading(false); }
+  }, [payrollFrom, payrollTo]);
 
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
@@ -80,24 +101,46 @@ export default function AttendanceAdmin() {
     event.preventDefault();
     setBusy(true); setError(''); setNotice('');
     try {
-      await saveAttendanceEmployee({ id: editing?.id, name: employeeName, active: editing?.active !== false });
-      setEditing(null); setEmployeeName(''); setNotice('บันทึกข้อมูลพนักงานแล้ว'); await load();
+      await saveAttendanceEmployee({ id: editing?.id, name: employeeName, active: editing?.active !== false, dailyRate, otRatePerHour });
+      setEditing(null); setEmployeeName(''); setDailyRate('0'); setOtRatePerHour('0'); setNotice('บันทึกข้อมูลพนักงานแล้ว'); await load();
     } catch (cause) { setError(cause.message || 'บันทึกพนักงานไม่สำเร็จ'); }
     finally { setBusy(false); }
   };
 
   const editEmployee = employee => {
     setEditing(employee); setEmployeeName(employee.name || '');
+    setDailyRate(String(employee.dailyRate ?? 0)); setOtRatePerHour(String(employee.otRatePerHour ?? 0));
     setSection('employees'); window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const toggleEmployee = async employee => {
     setBusy(true); setError('');
     try {
-      await saveAttendanceEmployee({ id: employee.id, name: employee.name, active: employee.active === false });
+      await saveAttendanceEmployee({ id: employee.id, name: employee.name, active: employee.active === false, dailyRate: employee.dailyRate || 0, otRatePerHour: employee.otRatePerHour || 0 });
       await load(); setNotice(employee.active === false ? 'เปิดรายชื่อพนักงานแล้ว' : 'ปิดรายชื่อพนักงานแล้ว');
     } catch (cause) { setError(cause.message || 'เปลี่ยนสถานะไม่สำเร็จ'); }
     finally { setBusy(false); }
+  };
+
+  const saveOvertimeHours = async (event, item) => {
+    event.preventDefault();
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const hours = otHoursDraft[item.id] ?? String(item.overtimeHoursApproved ?? 0);
+      await approveAttendanceOvertime(item, hours, auth.currentUser?.email);
+      await load(); setNotice('บันทึกและยืนยันชั่วโมง OT แล้ว');
+      if (section === 'payroll') await loadPayroll();
+    } catch (cause) { setError(cause.message || 'บันทึก OT ไม่สำเร็จ'); }
+    finally { setBusy(false); }
+  };
+
+  const exportPayroll = () => {
+    const rows = [['ชื่อพนักงาน', 'ค่าแรง/วัน', 'วันเต็ม', 'ครึ่งวัน', 'ขาดงาน', 'OT ชั่วโมง', 'อัตรา OT/ชม.', 'ค่าแรง', 'ค่า OT', 'รวม', 'วันรอตรวจ'],
+      ...payrollRows.map(item => [item.employeeName, item.dailyRate, item.fullDays, item.halfDays, item.absentDays, item.overtimeHours, item.otRatePerHour, item.regularPay, item.overtimePay, item.totalPay, item.pendingDays])];
+    const csv = `\uFEFF${rows.map(row => row.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\r\n')}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a'); link.href = url; link.download = `ค่าแรง-${payrollFrom}-${payrollTo}.csv`;
+    document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
   };
 
   const createPortalLink = async () => {
@@ -150,8 +193,9 @@ export default function AttendanceAdmin() {
 
     <nav className="attendance-tabs" aria-label="เมนูระบบเช็คเวลา">
       <button className={section === 'today' ? 'active' : ''} onClick={() => setSection('today')}>สรุปเวลา</button>
-      <button className={section === 'employees' ? 'active' : ''} onClick={() => { setSection('employees'); setEditing(null); setEmployeeName(''); }}>พนักงาน</button>
+      <button className={section === 'employees' ? 'active' : ''} onClick={() => { setSection('employees'); setEditing(null); setEmployeeName(''); setDailyRate('0'); setOtRatePerHour('0'); }}>พนักงาน</button>
       <button className={section === 'link' ? 'active' : ''} onClick={() => setSection('link')}>ลิงก์พนักงาน</button>
+      <button className={section === 'payroll' ? 'active' : ''} onClick={() => { setSection('payroll'); void loadPayroll(); }}>ค่าแรงและ OT</button>
     </nav>
 
     {section === 'today' && <>
@@ -181,6 +225,7 @@ export default function AttendanceAdmin() {
               {hasActivity && <div className="attendance-record-actions">
                 <div className="attendance-proof-buttons">{[item.firstCheckInScanId, item.lastCheckOutScanId].filter(Boolean).map((scanId, index) => { const scan = scans.find(value => value.id === scanId); return scan ? <button key={scanId} onClick={() => openEvidence(scan)}>{index === 0 ? 'พิกัดเข้า' : 'พิกัดออก'}</button> : null; })}</div>
                 {result.final ? <small>ผู้ตรวจ: {item.reviewedBy || 'ผู้ดูแล'}</small> : <select aria-label={`ยืนยันสถานะ ${employee.name}`} value="" disabled={busy} onChange={event => event.target.value && reviewDay(item, event.target.value)}><option value="">ตรวจและยืนยัน…</option><option value="present">ยืนยันปกติ</option><option value="late">ยืนยันมาสาย</option><option value="half_day">ยืนยันขาดครึ่งวัน</option><option value="absent">ยืนยันขาดงาน</option><option value="needs_more_info">ขอตรวจเพิ่ม</option></select>}
+                {result.final && <form className="attendance-ot-form" onSubmit={event => saveOvertimeHours(event, item)}><label>OT (ชม.)<input type="number" min="0" max="24" step="0.25" required aria-label={`ชั่วโมง OT ${employee.name}`} value={otHoursDraft[item.id] ?? String(item.overtimeHoursApproved ?? 0)} onChange={event => setOtHoursDraft(current => ({ ...current, [item.id]: event.target.value }))} /></label><button className={item.overtimeApproved ? 'attendance-ot-approved' : ''} disabled={busy}>{busy ? 'กำลังบันทึก…' : item.overtimeApproved ? 'แก้ไข OT' : 'บันทึก OT'}</button></form>}
               </div>}
               {!hasActivity && <div className="attendance-no-scan">{day < todayBangkok() || (day === todayBangkok() && bangkokMinuteOfDay() > 780) ? <><span>ยังไม่สแกน · ควรตรวจขาดงาน</span><button disabled={busy} onClick={() => flagMissing(employee)}>เปิดรายการตรวจ</button></> : 'ยังไม่ลงเวลา'}</div>}
             </article>;
@@ -194,10 +239,19 @@ export default function AttendanceAdmin() {
       <header><div><span>ทะเบียนทีมงาน</span><h2>{editing ? 'แก้ไขพนักงาน' : 'เพิ่มพนักงาน'}</h2></div></header>
       <form className="attendance-employee-form" onSubmit={saveEmployee}>
         <label className="attendance-name-field">ชื่อพนักงาน<input value={employeeName} onChange={event => setEmployeeName(event.target.value)} maxLength={80} placeholder="เช่น สมชาย ใจดี" required /></label>
-        <div className="attendance-form-actions"><button className="attendance-primary" disabled={busy}>{busy ? 'กำลังบันทึก…' : editing ? 'บันทึกการแก้ไข' : 'เพิ่มพนักงาน'}</button>{editing && <button type="button" onClick={() => { setEditing(null); setEmployeeName(''); }}>ยกเลิก</button>}</div>
+        <label className="attendance-name-field">ค่าแรงรายวัน (บาท)<input type="number" min="0" max="1000000" step="0.01" value={dailyRate} onChange={event => setDailyRate(event.target.value)} placeholder="เช่น 500" required /></label>
+        <label className="attendance-name-field">ค่า OT ต่อชั่วโมง (บาท)<input type="number" min="0" max="1000000" step="0.01" value={otRatePerHour} onChange={event => setOtRatePerHour(event.target.value)} placeholder="เช่น 90" required /></label>
+        <div className="attendance-form-actions"><button className="attendance-primary" disabled={busy}>{busy ? 'กำลังบันทึก…' : editing ? 'บันทึกการแก้ไข' : 'เพิ่มพนักงาน'}</button>{editing && <button type="button" onClick={() => { setEditing(null); setEmployeeName(''); setDailyRate('0'); setOtRatePerHour('0'); }}>ยกเลิก</button>}</div>
       </form>
-      <p className="attendance-review-note">เฟสนี้เก็บเฉพาะชื่อ เวลา และพิกัด ส่วนรูปพนักงานและภาพใบหน้าจะพัฒนาภายหลังโดยวางแผนเก็บใน Google Drive</p>
-      <div className="attendance-employee-list">{employees.map(employee => <article key={employee.id} className={employee.active === false ? 'inactive' : ''}><span className="attendance-avatar" aria-hidden="true">{employee.name.slice(0, 1)}</span><div><b>{employee.name}</b><span>{employee.active === false ? 'ปิดใช้งาน' : 'พร้อมเช็คเวลา'}</span></div><button onClick={() => editEmployee(employee)} disabled={busy}>แก้ไข</button><button onClick={() => toggleEmployee(employee)} disabled={busy}>{employee.active === false ? 'เปิดใช้' : 'ปิดใช้'}</button></article>)}{employees.length === 0 && <p className="attendance-empty">เพิ่มชื่อพนักงาน แล้วส่งลิงก์เช็คเวลาให้ทีม</p>}</div>
+      <p className="attendance-review-note">กำหนดค่าแรงรายวันและอัตรา OT ให้แต่ละคนได้ รูปพนักงานและภาพใบหน้าจะวางแผนเก็บใน Google Drive ภายหลัง</p>
+      <div className="attendance-employee-list">{employees.map(employee => <article key={employee.id} className={employee.active === false ? 'inactive' : ''}><span className="attendance-avatar" aria-hidden="true">{employee.name.slice(0, 1)}</span><div><b>{employee.name}</b><span>{employee.active === false ? 'ปิดใช้งาน' : `ค่าแรง ${Number(employee.dailyRate || 0).toLocaleString('th-TH')} บาท/วัน · OT ${Number(employee.otRatePerHour || 0).toLocaleString('th-TH')} บาท/ชม.`}</span></div><button onClick={() => editEmployee(employee)} disabled={busy}>แก้ไข</button><button onClick={() => toggleEmployee(employee)} disabled={busy}>{employee.active === false ? 'เปิดใช้' : 'ปิดใช้'}</button></article>)}{employees.length === 0 && <p className="attendance-empty">เพิ่มชื่อพนักงาน แล้วส่งลิงก์เช็คเวลาให้ทีม</p>}</div>
+    </section>}
+
+    {section === 'payroll' && <section className="attendance-list-card attendance-payroll">
+      <header><div><span>คำนวณตามอัตราของแต่ละคน</span><h2>ค่าแรงและ OT</h2></div></header>
+      <div className="attendance-payroll-filters"><label>ตั้งแต่วันที่<input type="date" value={payrollFrom} max={payrollTo} onChange={event => setPayrollFrom(event.target.value)} /></label><label>ถึงวันที่<input type="date" value={payrollTo} min={payrollFrom} onChange={event => setPayrollTo(event.target.value)} /></label><button onClick={loadPayroll} disabled={payrollLoading || !payrollFrom || !payrollTo || payrollFrom > payrollTo}>{payrollLoading ? 'กำลังคำนวณ…' : 'คำนวณใหม่'}</button><button onClick={exportPayroll} disabled={!payrollRows.length}>ดาวน์โหลด CSV</button></div>
+      <p className="attendance-review-note">คิดค่าแรงเฉพาะวันที่ผู้ดูแลยืนยันสถานะแล้ว: ปกติ/มาสาย = เต็มวัน, ขาดครึ่งวัน = ครึ่งอัตรา, ขาดงาน = 0 บาท · ผู้ดูแลกรอกชั่วโมง OT เองในหน้าสรุปเวลาและกดบันทึกก่อนนำมาคิดเงิน วันที่ไม่มีรายการยังไม่นับเป็นขาดงานจนกว่าจะตรวจยืนยัน</p>
+      {payrollLoading ? <p className="attendance-empty">กำลังคำนวณค่าแรง…</p> : payrollRows.length === 0 ? <p className="attendance-empty">ยังไม่มีพนักงานในช่วงวันที่นี้</p> : <div className="attendance-payroll-table-wrap"><table className="attendance-payroll-table"><thead><tr><th>พนักงาน</th><th>วันเต็ม</th><th>ครึ่งวัน</th><th>ขาดงาน</th><th>OT ชม.</th><th>รอตรวจ</th><th>รวมค่าแรง</th></tr></thead><tbody>{payrollRows.map(item => <tr key={item.employeeId}><th>{item.employeeName}<small>{item.dailyRate.toLocaleString('th-TH')} บาท/วัน · OT {item.otRatePerHour.toLocaleString('th-TH')} บาท/ชม.</small></th><td>{item.fullDays}</td><td>{item.halfDays}</td><td>{item.absentDays}</td><td>{item.overtimeHours.toLocaleString('th-TH')}</td><td>{item.pendingDays}</td><td><b>{item.totalPay.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท</b><small>ค่าแรง {item.regularPay.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} + OT {item.overtimePay.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</small></td></tr>)}</tbody></table></div>}
     </section>}
 
     {section === 'link' && <section className="attendance-list-card attendance-portal-card">
@@ -269,3 +323,4 @@ export function EmployeeClock() {
     <footer className="employee-clock-footer">ไม่แน่ใจหรือมีปัญหา? แจ้งหัวหน้างานก่อนกลับ</footer>
   </main>;
 }
+

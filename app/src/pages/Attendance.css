@@ -59,7 +59,7 @@
 .attendance-scan-history > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:8px; margin-top:12px; }
 .attendance-scan-history > div > button { display:flex; flex-direction:column; align-items:flex-start; gap:3px; text-align:left; border:1px solid var(--att-border); border-radius:12px; background:#fff; padding:11px; cursor:pointer; }
 .attendance-scan-history span,.attendance-scan-history small { color:var(--att-muted); }
-.attendance-employee-form { display:grid; grid-template-columns:minmax(220px,1fr) auto; align-items:end; gap:14px; }
+.attendance-employee-form { display:grid; grid-template-columns:minmax(220px,1.5fr) repeat(2,minmax(150px,1fr)) auto; align-items:end; gap:14px; }
 .attendance-portrait-input { width:90px; height:90px; border:1px dashed #9aafa5; border-radius:18px; overflow:hidden; display:grid; place-items:center; position:relative; background:#f4f7f4; cursor:pointer; }
 .attendance-portrait-input input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
 .attendance-portrait-input img { width:100%; height:100%; object-fit:cover; }
@@ -92,6 +92,23 @@
 .attendance-modal > section > img { width:100%; max-height:58vh; object-fit:contain; border-radius:12px; background:#eff2ef; }
 .attendance-location-details { display:flex; flex-direction:column; gap:5px; margin-top:12px; font-size:.86rem; }
 .attendance-location-details a { color:#176255; font-weight:750; }
+.attendance-record-actions > button { min-height:38px; border:1px solid var(--att-border); border-radius:10px; padding:7px 10px; background:#fff; color:var(--att-ink); font-weight:700; cursor:pointer; }
+.attendance-record-actions > button.attendance-ot-approved { border-color:#b8d9c5; background:#eaf5ee; color:#23623d; }
+.attendance-ot-form { display:flex; align-items:end; gap:6px; }
+.attendance-ot-form label { display:flex; flex-direction:column; gap:3px; color:var(--att-muted); font-size:.72rem; }
+.attendance-ot-form input { width:82px; min-height:38px; border:1px solid var(--att-border); border-radius:9px; padding:6px 8px; color:var(--att-ink); background:#fff; }
+.attendance-payroll-filters { display:flex; flex-wrap:wrap; align-items:end; gap:10px; margin:14px 0; }
+.attendance-payroll-filters label { display:flex; flex-direction:column; gap:5px; font-size:.82rem; color:var(--att-muted); }
+.attendance-payroll-filters input { min-height:42px; border:1px solid var(--att-border); border-radius:10px; padding:7px 10px; color:var(--att-ink); background:#fff; }
+.attendance-payroll-filters button { min-height:42px; border:1px solid var(--att-border); border-radius:10px; padding:8px 13px; background:#f3f7f3; color:var(--att-ink); font-weight:750; cursor:pointer; }
+.attendance-payroll-filters button:disabled { opacity:.55; cursor:not-allowed; }
+.attendance-payroll-table-wrap { overflow:auto; border:1px solid var(--att-border); border-radius:13px; }
+.attendance-payroll-table { width:100%; min-width:720px; border-collapse:collapse; text-align:left; }
+.attendance-payroll-table th,.attendance-payroll-table td { padding:12px 13px; border-bottom:1px solid #e8ede8; white-space:nowrap; }
+.attendance-payroll-table thead th { background:#f4f7f2; color:var(--att-muted); font-size:.78rem; }
+.attendance-payroll-table tbody th { font-size:.92rem; }
+.attendance-payroll-table small { display:block; margin-top:3px; color:var(--att-muted); font-size:.76rem; font-weight:500; }
+.attendance-payroll-table td:last-child { color:#174b47; }
 
 .employee-clock { --emp-ink:#183532; --emp-muted:#65736d; min-height:100vh; max-width:620px; margin:0 auto; padding:18px 16px 24px; display:flex; flex-direction:column; color:var(--emp-ink); background:#f3f6f1; }
 .employee-clock-header { display:flex; align-items:center; gap:11px; padding:3px 2px 18px; }
@@ -169,3 +186,4 @@
 @media (prefers-reduced-motion: reduce) {
   .attendance-admin *, .employee-clock * { scroll-behavior:auto!important; animation-duration:.01ms!important; transition-duration:.01ms!important; }
 }
+
