@@ -77,8 +77,6 @@ export default function AttendanceAdmin() {
   const [evidenceUrl, setEvidenceUrl] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
     try {
       const [staff, records, events, portalSettings] = await Promise.all([
         listAttendanceEmployees(), listAttendanceDays(day), listAttendanceScans(day), getAttendancePortalSettings(),
@@ -94,7 +92,6 @@ export default function AttendanceAdmin() {
 
   useEffect(() => { load(); }, [load]);
 
-  const staffById = useMemo(() => new Map(employees.map(employee => [employee.id, employee])), [employees]);
   const dayByEmployeeId = useMemo(() => new Map(days.map(item => [item.employeeId, item])), [days]);
   const activeEmployees = employees.filter(item => item.active !== false);
   const stats = useMemo(() => ({
@@ -173,8 +170,6 @@ export default function AttendanceAdmin() {
     catch { setError('เปิดภาพสแกนไม่สำเร็จ'); }
   };
 
-  const scansFor = employeeId => scans.filter(scan => scan.employeeId === employeeId);
-
   return <main className="attendance-admin">
     <header className="attendance-admin-header">
       <div><a href="/admin">← กลับหน้าทำงาน</a><span>ระบบบันทึกเวลา</span><h1>เวลาเข้างานช่าง</h1><p>ตรวจเวลาและรายการที่ต้องยืนยัน ก่อนนำไปใช้สรุปค่าแรง</p></div>
@@ -208,7 +203,6 @@ export default function AttendanceAdmin() {
         {loading ? <p className="attendance-empty">กำลังโหลดรายการ…</p> : activeEmployees.length === 0 ? <p className="attendance-empty">ยังไม่มีพนักงาน ไปที่ “พนักงาน” เพื่อเพิ่มรายชื่อก่อน</p> : <div className="attendance-record-list">
           {activeEmployees.map(employee => {
             const item = dayByEmployeeId.get(employee.id);
-            const scansForEmployee = scansFor(employee.id);
             const result = item ? statusForDay(item) : { label: 'ยังไม่มีการสแกน', className: 'neutral', final: false };
             return <article className="attendance-record" key={employee.id}>
               <img src={employee.photoDataUrl || ''} alt="" />
@@ -253,31 +247,31 @@ export function EmployeeClock() {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
-  const [accessKey, setAccessKey] = useState('');
+  const [accessKey] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get('key') || sessionStorage.getItem('bsbuild-attendance-key') || ''; }
+    catch { return new URLSearchParams(window.location.search).get('key') || ''; }
+  });
   const [employees, setEmployees] = useState([]);
   const [selected, setSelected] = useState(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [photo, setPhoto] = useState('');
   const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(accessKey));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => accessKey ? '' : 'กรุณาเปิดลิงก์เช็คเวลาที่ได้รับจากหัวหน้างาน');
 
   useEffect(() => {
-    let key = new URLSearchParams(window.location.search).get('key') || '';
-    if (key) {
-      try { sessionStorage.setItem('bsbuild-attendance-key', key); } catch { /* session storage may be disabled */ }
+    const queryKey = new URLSearchParams(window.location.search).get('key') || '';
+    if (queryKey) {
+      try { sessionStorage.setItem('bsbuild-attendance-key', queryKey); } catch { /* session storage may be disabled */ }
       window.history.replaceState({}, '', window.location.pathname);
-    } else {
-      try { key = sessionStorage.getItem('bsbuild-attendance-key') || ''; } catch { /* no persisted key */ }
     }
-    setAccessKey(key);
-    if (!key) { setLoading(false); setError('กรุณาเปิดลิงก์เช็คเวลาที่ได้รับจากหัวหน้างาน'); return; }
-    callAttendancePortal({ action: 'directory', accessKey: key })
+    if (!accessKey) return;
+    callAttendancePortal({ action: 'directory', accessKey })
       .then(data => setEmployees(data.employees || []))
       .catch(cause => setError(cause.message || 'เปิดรายชื่อพนักงานไม่สำเร็จ'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [accessKey]);
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach(track => track.stop());
