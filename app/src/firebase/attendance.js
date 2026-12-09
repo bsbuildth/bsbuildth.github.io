@@ -44,9 +44,15 @@ export async function listAttendanceEmployees() {
   return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
 }
 
-export async function saveAttendanceEmployee({ id, name, active }) {
+export async function saveAttendanceEmployee({ id, name, active, dailyRate = 0, otRatePerHour = 0 }) {
   const cleanName = String(name || '').trim().slice(0, 80);
   if (!cleanName) throw new Error('กรุณาใส่ชื่อพนักงาน');
+  const cleanDailyRate = Number(dailyRate);
+  const cleanOtRate = Number(otRatePerHour);
+  if (!Number.isFinite(cleanDailyRate) || cleanDailyRate < 0 || cleanDailyRate > 1000000
+    || !Number.isFinite(cleanOtRate) || cleanOtRate < 0 || cleanOtRate > 1000000) {
+    throw new Error('กรุณาตรวจสอบอัตราค่าแรงและ OT');
+  }
 
   const portalSnapshot = await getDoc(doc(db, 'attendanceSettings', 'portal'));
   const portal = portalSnapshot.exists() ? portalSnapshot.data() : null;
@@ -54,6 +60,8 @@ export async function saveAttendanceEmployee({ id, name, active }) {
   const employeeData = {
     name: cleanName,
     active: active !== false,
+    dailyRate: cleanDailyRate,
+    otRatePerHour: cleanOtRate,
     updatedAt: serverTimestamp(),
     ...(id ? {} : { createdAt: serverTimestamp() }),
   };
@@ -84,6 +92,36 @@ export async function listAttendanceScans(day) {
     const data = item.data();
     return { id: item.id, ...data, eventType: eventTypeFor(data.scannedAt) };
   });
+}
+
+export async function listAttendancePayrollRange(fromDay, toDay) {
+  const start = BangkokDayBounds(fromDay).start;
+  const endDate = new Date(`${toDay}T00:00:00.000Z`);
+  endDate.setUTCDate(endDate.getUTCDate() + 1);
+  const end = BangkokDayBounds(endDate.toISOString().slice(0, 10)).start;
+  const [scanSnapshot, reviewSnapshot] = await Promise.all([
+    getDocs(query(collection(db, 'attendanceScans'), where('scannedAt', '>=', start), where('scannedAt', '<', end), orderBy('scannedAt', 'asc'), limit(10000))),
+    getDocs(query(collection(db, 'attendanceDays'), where('day', '>=', fromDay), where('day', '<=', toDay))),
+  ]);
+  return {
+    scans: scanSnapshot.docs.map(item => ({ id: item.id, ...item.data(), eventType: eventTypeFor(item.data().scannedAt) })),
+    reviews: reviewSnapshot.docs.map(item => ({ id: item.id, ...item.data() })),
+  };
+}
+
+export async function approveAttendanceOvertime(item, hours, reviewerEmail) {
+  const approvedHours = Number(hours);
+  if (!Number.isFinite(approvedHours) || approvedHours < 0 || approvedHours > 24) throw new Error('กรุณากรอก OT ระหว่าง 0–24 ชั่วโมง');
+  await setDoc(doc(db, 'attendanceDays', item.id), {
+    day: item.day,
+    employeeId: item.employeeId,
+    employeeName: item.employeeName,
+    overtimeApproved: true,
+    overtimeHoursApproved: approvedHours,
+    overtimeReviewedBy: String(reviewerEmail || '').slice(0, 160),
+    overtimeReviewedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }, { merge: true });
 }
 
 export function summarizeAttendanceDays(employees, scans, reviews, day) {
@@ -122,6 +160,59 @@ export function summarizeAttendanceDays(employees, scans, reviews, day) {
       suggestedStatus: review.suggestedStatus || suggestedStatus,
       scans: events,
     };
+  });
+}
+
+export function summarizeAttendancePayroll(employees, scans, reviews, fromDay, toDay) {
+  const totals = new Map(employees.map(employee => [employee.id, {
+    employeeId: employee.id, employeeName: employee.name,
+    dailyRate: Number(employee.dailyRate) || 0,
+    otRatePerHour: Number(employee.otRatePerHour) || 0,
+    fullDays: 0, halfDays: 0, absentDays: 0, pendingDays: 0,
+    overtimeMinutes: 0, regularPay: 0, overtimePay: 0, totalPay: 0,
+  }]));
+  const scansByDay = new Map();
+  scans.forEach(scan => {
+    const scannedDay = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(scan.scannedAt?.toDate?.() || new Date(scan.scannedAt));
+    const list = scansByDay.get(scannedDay) || [];
+    list.push(scan);
+    scansByDay.set(scannedDay, list);
+  });
+  const [year, month, date] = fromDay.split('-').map(Number);
+  const cursor = new Date(Date.UTC(year, month - 1, date));
+  const [endYear, endMonth, endDate] = toDay.split('-').map(Number);
+  const end = Date.UTC(endYear, endMonth - 1, endDate);
+  while (cursor.getTime() <= end) {
+    const day = cursor.toISOString().slice(0, 10);
+    const dayScans = scansByDay.get(day) || [];
+    const dayReviews = reviews.filter(review => review.day === day);
+    const summaries = summarizeAttendanceDays(employees, dayScans, dayReviews, day);
+    summaries.forEach(summary => {
+      const total = totals.get(summary.employeeId);
+      if (!total) return;
+      const isFinal = summary.reviewStatus === 'reviewed' && ['present', 'late', 'half_day', 'absent'].includes(summary.reviewedStatus);
+      if (!summary.scans.length && !summary.reviewStatus && !summary.missingScan) return;
+      if (!isFinal) { total.pendingDays += 1; return; }
+      if (summary.reviewedStatus === 'present' || summary.reviewedStatus === 'late') {
+        total.fullDays += 1;
+        total.regularPay += total.dailyRate;
+      } else if (summary.reviewedStatus === 'half_day') {
+        total.halfDays += 1;
+        total.regularPay += total.dailyRate / 2;
+      } else if (summary.reviewedStatus === 'absent') total.absentDays += 1;
+
+      if (summary.overtimeApproved) total.overtimeMinutes += (Number(summary.overtimeHoursApproved) || 0) * 60;
+    });
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return [...totals.values()].map(total => {
+    total.overtimePay = Math.round((total.overtimeMinutes / 60 * total.otRatePerHour) * 100) / 100;
+    total.regularPay = Math.round(total.regularPay * 100) / 100;
+    total.totalPay = Math.round((total.regularPay + total.overtimePay) * 100) / 100;
+    total.overtimeHours = Math.round(total.overtimeMinutes / 60 * 100) / 100;
+    return total;
   });
 }
 
@@ -231,3 +322,4 @@ export function todayBangkok() {
   const get = type => parts.find(part => part.type === type)?.value || '';
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
+
