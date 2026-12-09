@@ -1,4 +1,5 @@
 const { Readable } = require('node:stream');
+const { randomUUID } = require('node:crypto');
 const { getApps, initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { FieldValue, getFirestore, Timestamp } = require('firebase-admin/firestore');
@@ -144,4 +145,154 @@ exports.removeExpiredSiteUpdatePreviews = onSchedule({ schedule: '30 2 * * *', t
       previewExpiresAt: FieldValue.delete(), previewsExpiredAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     });
   }));
+});
+
+// Employee clocking endpoint. Face photographs and precise location remain in
+// private Firebase services; the public employee page receives only the small
+// selection portraits needed to identify the correct name.
+function bangkokParts(date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date);
+  return Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+}
+
+function validCoordinate(value, min, max) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
+async function validateAttendancePortalKey(key) {
+  if (typeof key !== 'string' || key.length < 40 || key.length > 128) {
+    throw Object.assign(new Error('ลิงก์เช็คเวลาไม่ถูกต้อง กรุณาขอลิงก์ใหม่จากผู้ดูแล'), { status: 401 });
+  }
+  const portal = await db.collection('attendanceSettings').doc('portal').get();
+  if (!portal.exists || portal.data().enabled !== true || portal.data().accessKey !== key) {
+    throw Object.assign(new Error('ลิงก์เช็คเวลาหมดอายุหรือถูกปิดแล้ว'), { status: 401 });
+  }
+}
+
+exports.attendancePortal = onRequest({ timeoutSeconds: 30, memory: '512MiB' }, async (req, res) => {
+  sendCors(req, res);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ message: 'ใช้ได้เฉพาะ POST' });
+  try {
+    const body = req.body || {};
+    await validateAttendancePortalKey(body.accessKey);
+
+    if (body.action === 'directory') {
+      const snapshot = await db.collection('attendanceEmployees').where('active', '==', true).limit(120).get();
+      const employees = snapshot.docs.map(item => {
+        const data = item.data();
+        const photo = String(data.photoDataUrl || '');
+        return { id: item.id, name: String(data.name || '').slice(0, 80), photoDataUrl: /^data:image\/jpeg;base64,/.test(photo) && photo.length <= 120_000 ? photo : '' };
+      }).filter(item => item.name);
+      employees.sort((a, b) => a.name.localeCompare(b.name, 'th'));
+      return res.json({ employees });
+    }
+
+    if (body.action !== 'scan') return res.status(400).json({ message: 'ไม่รู้จักรายการที่ส่งมา' });
+    const employeeId = String(body.employeeId || '');
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(employeeId)) return res.status(400).json({ message: 'กรุณาเลือกชื่อพนักงาน' });
+    const profile = await db.collection('attendanceEmployees').doc(employeeId).get();
+    if (!profile.exists || profile.data().active !== true) return res.status(404).json({ message: 'ไม่พบรายชื่อพนักงานหรือถูกปิดใช้งานแล้ว' });
+
+    const photoDataUrl = String(body.photoDataUrl || '');
+    const imageMatch = photoDataUrl.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+    if (!imageMatch || photoDataUrl.length > 700_000) return res.status(400).json({ message: 'รูปสแกนไม่ถูกต้อง กรุณาถ่ายใหม่' });
+    const location = body.location || {};
+    if (!validCoordinate(location.latitude, -90, 90) || !validCoordinate(location.longitude, -180, 180)) {
+      return res.status(400).json({ message: 'ยังอ่านตำแหน่งมือถือไม่ได้ กรุณาเปิดตำแหน่งแล้วลองอีกครั้ง' });
+    }
+    const accuracy = Number(location.accuracy);
+    if (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 10000) return res.status(400).json({ message: 'ตำแหน่งยังไม่แม่นยำ กรุณาลองอีกครั้ง' });
+
+    const now = new Date();
+    const local = bangkokParts(now);
+    const day = `${local.year}-${local.month}-${local.day}`;
+    const minuteOfDay = Number(local.hour) * 60 + Number(local.minute);
+    let eventType = 'outside_window';
+    let suggestion = 'needs_more_info';
+    if (minuteOfDay >= 360 && minuteOfDay <= 780) {
+      eventType = 'check_in';
+      suggestion = minuteOfDay < 480 ? 'present' : minuteOfDay <= 510 ? 'late' : 'half_day';
+    } else if (minuteOfDay > 780 && minuteOfDay < 990) {
+      eventType = 'late_arrival';
+      suggestion = 'absent';
+    } else if (minuteOfDay >= 990 && minuteOfDay <= 1320) {
+      eventType = 'check_out';
+      suggestion = 'needs_more_info';
+    } else if (minuteOfDay > 1320) {
+      eventType = 'outside_window';
+      suggestion = 'needs_more_info';
+    }
+
+    const employee = profile.data();
+    const scanRef = db.collection('attendanceScans').doc();
+    const dayRef = db.collection('attendanceDays').doc(`${day}_${employeeId}`);
+    const evidencePath = `attendance-evidence/${day}/${employeeId}/${scanRef.id}.jpg`;
+    const imageBytes = Buffer.from(imageMatch[1], 'base64');
+    if (!imageBytes.length || imageBytes.length > 500_000) return res.status(400).json({ message: 'รูปใหญ่เกินไป กรุณาถ่ายใหม่' });
+    await bucket.file(evidencePath).save(imageBytes, {
+      resumable: false,
+      public: false,
+      metadata: {
+        contentType: 'image/jpeg', cacheControl: 'private, no-store',
+        metadata: { firebaseStorageDownloadTokens: randomUUID() },
+      },
+    });
+
+    const scannedAt = Timestamp.fromDate(now);
+    let result = { eventType, suggestion, firstCheckIn: false, latestCheckOut: false };
+    await db.runTransaction(async transaction => {
+      const previous = await transaction.get(dayRef);
+      const current = previous.exists ? previous.data() : {};
+      const dayData = {
+        day, employeeId, employeeName: String(employee.name || '').slice(0, 80),
+        reviewStatus: current.reviewStatus || 'pending',
+        reviewedStatus: current.reviewedStatus || '',
+        updatedAt: Timestamp.now(),
+      };
+
+      if (eventType === 'check_in') {
+        if (!current.firstCheckInAt) {
+          dayData.firstCheckInAt = scannedAt;
+          dayData.firstCheckInScanId = scanRef.id;
+          dayData.suggestedStatus = suggestion;
+          result.firstCheckIn = true;
+        } else {
+          dayData.firstCheckInAt = current.firstCheckInAt;
+          dayData.firstCheckInScanId = current.firstCheckInScanId || '';
+          dayData.suggestedStatus = current.suggestedStatus || suggestion;
+        }
+      } else if (eventType === 'late_arrival') {
+        dayData.suggestedStatus = current.firstCheckInAt ? (current.suggestedStatus || 'present') : 'absent';
+        dayData.lateArrivalScanId = scanRef.id;
+      } else if (eventType === 'check_out') {
+        dayData.lastCheckOutAt = scannedAt;
+        dayData.lastCheckOutScanId = scanRef.id;
+        dayData.suggestedStatus = current.firstCheckInAt ? (current.suggestedStatus || 'present') : 'needs_more_info';
+        result.latestCheckOut = true;
+      } else {
+        dayData.suggestedStatus = current.suggestedStatus || 'needs_more_info';
+      }
+
+      transaction.set(dayRef, dayData, { merge: true });
+      transaction.set(scanRef, {
+        day, employeeId, employeeName: String(employee.name || '').slice(0, 80),
+        eventType, suggestedStatus: suggestion, scannedAt,
+        location: { latitude: location.latitude, longitude: location.longitude, accuracy },
+        evidencePath, identityReview: 'pending', createdAt: Timestamp.now(),
+      });
+    });
+
+    return res.json({
+      day, time: `${local.hour}:${local.minute}`, eventType, suggestion,
+      firstCheckIn: result.firstCheckIn, latestCheckOut: result.latestCheckOut,
+      message: 'บันทึกภาพสแกน เวลา และตำแหน่งแล้ว รายการรอผู้ดูแลตรวจสอบ',
+    });
+  } catch (error) {
+    console.error('attendancePortal failed', error);
+    return res.status(error.status || 500).json({ message: error.message || 'บันทึกเวลาไม่สำเร็จ กรุณาติดต่อผู้ดูแล' });
+  }
 });

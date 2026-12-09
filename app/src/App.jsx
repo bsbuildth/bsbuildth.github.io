@@ -27,6 +27,8 @@ const Receipts = lazy(() => import('./pages/Receipts'));
 const PriceCatalog = lazy(() => import('./pages/PriceCatalog'));
 const SiteUpdates = lazy(() => import('./pages/SiteUpdates'));
 const SiteSurvey = lazy(() => import('./pages/SiteSurvey'));
+const Attendance = lazy(() => import('./pages/Attendance'));
+const EmployeeClock = lazy(() => import('./pages/Attendance').then(module => ({ default: module.EmployeeClock })));
 
 const MainSite = () => {
   const [show, setShow] = useState({});
@@ -117,6 +119,8 @@ function App() {
       <Route path="/admin/site-updates" element={<ProtectedRoute isAuthenticated={isAuthenticated} element={<SiteUpdates />} />} />
       <Route path="/admin/site-survey" element={<ProtectedRoute isAuthenticated={isAuthenticated} element={<SiteSurvey />} />} />
       <Route path="/admin/site-survey-reports" element={<Navigate to="/admin/site-survey" replace />} />
+      <Route path="/admin/attendance" element={<ProtectedRoute isAuthenticated={isAuthenticated} element={<Attendance />} />} />
+      <Route path="/employee/clock" element={<EmployeeClock />} />
       <Route path="*" element={<main className="container"><h1>ไม่พบหน้านี้</h1><a href="/">กลับหน้าแรก</a></main>} />
     </Routes></Suspense>
   );

@@ -124,5 +124,18 @@ service cloud.firestore {
     match /siteSurveys/{id} {
       allow read, create, update, delete: if admin();
     }
+    match /attendanceSettings/{id} {
+      allow read, write: if admin();
+    }
+    match /attendanceEmployees/{id} {
+      allow read, write: if admin();
+    }
+    match /attendanceDays/{id} {
+      allow read, write: if admin();
+    }
+    match /attendanceScans/{id} {
+      allow read: if admin();
+      allow write: if false;
+    }
   }
 }
